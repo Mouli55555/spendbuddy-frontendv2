@@ -1,61 +1,70 @@
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
-import { Input } from "@/components/ui/input";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { useState } from "react";
-import { userApi } from "@/api/user";
-import { useAuth } from "@/contexts/AuthContext";
+import axiosInstance from "@/api/axiosInstance"; // ✅ Use central API client
 
-interface Props {
+interface UserPreferencesModalProps {
   open: boolean;
   onClose: () => void;
 }
 
-export const UserPreferencesModal = ({ open, onClose }: Props) => {
-  const { user, refreshUser } = useAuth();
-  const [day, setDay] = useState<number>(user?.monthStartDay || 1);
-  const [loading, setLoading] = useState(false);
+const UserPreferencesModal = ({ open, onClose }: UserPreferencesModalProps) => {
+  const [monthStartDay, setMonthStartDay] = useState<number>(1);
+
+  // Load user's existing preference
+  const loadPreference = async () => {
+    try {
+      const res = await axiosInstance.get("/user/me");
+      setMonthStartDay(res.data.monthStartDay || 1);
+    } catch (e) {
+      console.error("Failed to load preferences", e);
+    }
+  };
+
+  useEffect(() => {
+    if (open) loadPreference();
+  }, [open]);
 
   const handleSave = async () => {
-    if (day < 1 || day > 28) {
-      toast.error("Month start day must be between 1 and 28.");
-      return;
-    }
     try {
-      setLoading(true);
-      await userApi.updateMonthStartDay(day);
-      await refreshUser();
-      toast.success(`Financial month start updated to day ${day}`);
+      await axiosInstance.put("/user/preferences", { monthStartDay });
+      toast.success("Preferences saved!");
       onClose();
-    } catch (err: any) {
-      console.error("Error updating preferences:", err);
-      toast.error("Failed to update preferences. Please try again.");
-    } finally {
-      setLoading(false);
+    } catch (e: any) {
+      toast.error(
+        e.response?.data?.message || "Failed to update preference."
+      );
     }
   };
 
   return (
-    <Dialog open={open} onOpenChange={onClose}>
+    <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>Financial Preferences</DialogTitle>
+          <DialogTitle>User Preferences</DialogTitle>
         </DialogHeader>
 
         <div className="space-y-4 mt-4">
           <div>
-            <Label htmlFor="monthStartDay">Month Start Day</Label>
+            <Label>Preferred Month Start Day</Label>
             <Input
-              id="monthStartDay"
               type="number"
+              value={monthStartDay}
               min={1}
               max={28}
-              value={day}
-              onChange={(e) => setDay(Number(e.target.value))}
+              onChange={(e) => setMonthStartDay(Number(e.target.value))}
             />
-            <p className="text-sm text-muted-foreground mt-2">
-              This defines when your financial month begins (1–28).
+            <p className="text-sm text-muted-foreground mt-1">
+              This determines when your financial month begins.
             </p>
           </div>
         </div>
@@ -64,11 +73,11 @@ export const UserPreferencesModal = ({ open, onClose }: Props) => {
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={handleSave} disabled={loading}>
-            {loading ? "Saving..." : "Save"}
-          </Button>
+          <Button onClick={handleSave}>Save</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
   );
 };
+
+export default UserPreferencesModal;

@@ -3,11 +3,11 @@ import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import axios from "axios";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import axiosInstance from "@/api/axiosInstance"; // ✅ Use centralised axios instance
 
-// ✅ Matches backend BudgetSummaryResponse
+// Matches backend BudgetSummaryResponse
 interface Budget {
   category: string;
   budget: number;
@@ -24,15 +24,8 @@ export const BudgetOverview = () => {
   useEffect(() => {
     const fetchBudgets = async () => {
       try {
-        const token = localStorage.getItem("jwt_token");
-        if (!token) throw new Error("Session expired. Please log in again.");
+        const res = await axiosInstance.get("/budget/summary");
 
-        // ✅ Use the correct working endpoint
-        const res = await axios.get("http://localhost:9001/api/budget/summary", {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-
-        // ✅ Assign colours dynamically by category
         const categoryColors: Record<string, string> = {
           Food: "bg-orange-500",
           Transport: "bg-blue-500",
@@ -59,7 +52,6 @@ export const BudgetOverview = () => {
     fetchBudgets();
   }, []);
 
-  // ✅ Helper function to format rupee properly
   const formatRupees = (amount: number) =>
     `₹${amount.toLocaleString("en-IN", { minimumFractionDigits: 0 })}`;
 
@@ -74,7 +66,6 @@ export const BudgetOverview = () => {
 
       <div className="space-y-6">
         {isLoading ? (
-          // Skeleton loader
           Array.from({ length: 4 }).map((_, i) => (
             <div key={i} className="space-y-3">
               <Skeleton className="h-4 w-24" />
@@ -140,7 +131,6 @@ export const BudgetOverview = () => {
         )}
       </div>
 
-      {/* ✅ Working navigation button */}
       <button
         onClick={() => navigate("/budgets")}
         className="mt-6 w-full py-3 text-sm font-medium text-primary hover:text-primary-glow transition-colors border border-border rounded-lg hover:bg-muted/50"

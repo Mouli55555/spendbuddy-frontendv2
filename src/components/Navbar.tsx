@@ -1,14 +1,16 @@
+// src/components/Navbar.tsx
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Menu, X, Wallet, LogOut, Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
-import { UserPreferencesModal } from "@/components/UserPreferencesModal";
+import UserPreferencesModal from "@/components/UserPreferencesModal";
 
 export const Navbar = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [isPreferencesOpen, setIsPreferencesOpen] = useState(false);
+
   const location = useLocation();
   const navigate = useNavigate();
   const { isAuthenticated, signOut } = useAuth();
@@ -65,19 +67,18 @@ export const Navbar = () => {
             ))}
           </div>
 
-          {/* CTA Buttons */}
+          {/* Desktop – Settings + Logout */}
           <div className="hidden md:flex md:items-center md:gap-4">
             {isAuthenticated ? (
               <>
-                {/* ✅ Preferences Button */}
                 <Button
-                  variant="outline"
+                  variant="ghost"
                   size="sm"
                   onClick={() => setIsPreferencesOpen(true)}
-                  className="gap-2"
+                  className="h-8 w-8 p-0 rounded-md"
+                  aria-label="Preferences"
                 >
                   <Settings className="h-4 w-4" />
-                  Preferences
                 </Button>
 
                 <Button
@@ -95,6 +96,7 @@ export const Navbar = () => {
                 <Button variant="ghost" asChild>
                   <Link to="/auth">Login</Link>
                 </Button>
+
                 <Button
                   asChild
                   className="bg-gradient-primary shadow-glow hover:opacity-90"
@@ -105,7 +107,7 @@ export const Navbar = () => {
             )}
           </div>
 
-          {/* Mobile Menu Button */}
+          {/* Mobile menu button */}
           <button
             onClick={() => setIsOpen(!isOpen)}
             className="md:hidden rounded-lg p-2 hover:bg-muted"
@@ -115,7 +117,7 @@ export const Navbar = () => {
           </button>
         </div>
 
-        {/* Mobile Menu */}
+        {/* Mobile menu */}
         {isOpen && (
           <div className="md:hidden animate-fade-in border-t border-border py-4">
             <div className="flex flex-col gap-4">
@@ -134,54 +136,40 @@ export const Navbar = () => {
                   {link.label}
                 </Link>
               ))}
-              <div className="flex flex-col gap-2 px-4 pt-2">
-                {isAuthenticated ? (
-                  <>
-                    {/* ✅ Preferences in mobile menu */}
-                    <Button
-                      variant="outline"
-                      onClick={() => {
-                        setIsPreferencesOpen(true);
-                        setIsOpen(false);
-                      }}
-                      className="w-full gap-2"
-                    >
-                      <Settings className="h-4 w-4" />
-                      Preferences
-                    </Button>
 
-                    <Button
-                      variant="outline"
-                      onClick={() => {
-                        handleSignOut();
-                        setIsOpen(false);
-                      }}
-                      className="w-full gap-2"
-                    >
-                      <LogOut className="h-4 w-4" />
-                      Logout
-                    </Button>
-                  </>
-                ) : (
-                  <>
-                    <Button variant="outline" asChild className="w-full">
-                      <Link to="/auth">Login</Link>
-                    </Button>
-                    <Button
-                      asChild
-                      className="w-full bg-gradient-primary shadow-glow"
-                    >
-                      <Link to="/auth">Get Started</Link>
-                    </Button>
-                  </>
-                )}
-              </div>
+              {isAuthenticated && (
+                <div className="flex flex-col gap-2 px-4 pt-2">
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setIsPreferencesOpen(true);
+                      setIsOpen(false);
+                    }}
+                    className="w-full gap-2"
+                  >
+                    <Settings className="h-4 w-4" />
+                    Preferences
+                  </Button>
+
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      handleSignOut();
+                      setIsOpen(false);
+                    }}
+                    className="w-full gap-2"
+                  >
+                    <LogOut className="h-4 w-4" />
+                    Logout
+                  </Button>
+                </div>
+              )}
             </div>
           </div>
         )}
       </div>
 
-      {/* ✅ Preferences Modal */}
+      {/* Preferences modal (works perfectly now) */}
       <UserPreferencesModal
         open={isPreferencesOpen}
         onClose={() => setIsPreferencesOpen(false)}
@@ -189,3 +177,5 @@ export const Navbar = () => {
     </nav>
   );
 };
+
+export default Navbar;

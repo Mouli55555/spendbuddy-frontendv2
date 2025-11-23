@@ -6,7 +6,7 @@ import axiosInstance from "./axiosInstance";
 export const userApi = {
   // ✅ Get current user profile
   getProfile: async () => {
-    const res = await axiosInstance.get("/user/me");
+    const res = await axiosInstance.get("/user/me"); // <-- removed leading /api
     return res.data;
   },
 

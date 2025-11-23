@@ -12,10 +12,11 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import axios from "axios";
 import { useEffect, useState } from "react";
+import axiosInstance from "@/api/axiosInstance"; // centralised API client
+import { useNavigate } from "react-router-dom"; // ✅ added
 
-// ✅ Category icons mapping
+// Category icons
 const categoryIcons: Record<string, any> = {
   Food: Utensils,
   Shopping: ShoppingBag,
@@ -26,7 +27,7 @@ const categoryIcons: Record<string, any> = {
   Bills: Home,
 };
 
-// ✅ Transaction type
+// Transaction model
 interface Transaction {
   id: number;
   title: string;
@@ -36,7 +37,7 @@ interface Transaction {
   type: "income" | "expense";
 }
 
-// ✅ Props from Dashboard
+// Props the Dashboard can pass
 interface TransactionListProps {
   recent?: Transaction[];
   loading?: boolean;
@@ -50,8 +51,8 @@ export const TransactionList = ({
 }: TransactionListProps) => {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [isLoading, setIsLoading] = useState(loading);
+  const navigate = useNavigate(); // ✅ added
 
-  // ✅ Fetch from backend only if no `recent` passed
   useEffect(() => {
     if (recent && recent.length > 0) {
       setTransactions(recent);
@@ -61,26 +62,23 @@ export const TransactionList = ({
 
     const fetchTransactions = async () => {
       try {
-        const token = localStorage.getItem("jwt_token");
-        if (!token) throw new Error("No token found. Please login again.");
-
-        const res = await axios.get("http://localhost:9001/api/dashboard/recent", {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const res = await axiosInstance.get("/dashboard/recent");
 
         const formatted = (res.data || []).map((t: any) => ({
           id: t.id,
-          title: t.description || "Expense",
+          title: t.description || "Transaction",
           category: t.category || "General",
           amount: t.amount || 0,
           date: new Date(t.expenseDate).toLocaleDateString(),
-          type: "expense",
+          type: t.type === "INCOME" ? "income" : "expense",
         }));
 
         setTransactions(formatted);
       } catch (error: any) {
         console.error("Error fetching transactions:", error);
-        toast.error(error.response?.data?.message || "Failed to load transactions.");
+        toast.error(
+          error.response?.data?.message || "Failed to load transactions."
+        );
       } finally {
         setIsLoading(false);
       }
@@ -163,7 +161,7 @@ export const TransactionList = ({
                         {transaction.category}
                       </Badge>
                     </div>
-                    {/* ✅ Only Date below */}
+
                     <p className="text-sm text-muted-foreground">
                       {transaction.date}
                     </p>
@@ -181,6 +179,7 @@ export const TransactionList = ({
                     {isIncome ? "+" : ""}₹
                     {Math.abs(transaction.amount).toLocaleString("en-IN")}
                   </p>
+
                   {isIncome ? (
                     <ArrowUpRight className="h-4 w-4 text-success" />
                   ) : (
@@ -193,9 +192,8 @@ export const TransactionList = ({
         )}
       </div>
 
-      {/* ✅ Navigate to Expenses Page */}
       <button
-        onClick={() => (window.location.href = "/expenses")}
+        onClick={() => navigate("/expenses")} // FIXED
         className="mt-6 w-full py-3 text-sm font-medium text-primary hover:text-primary-glow transition-colors"
       >
         View All Transactions

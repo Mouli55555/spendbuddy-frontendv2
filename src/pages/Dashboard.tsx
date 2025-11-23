@@ -3,13 +3,21 @@ import { StatsCard } from "@/components/StatsCard";
 import { TransactionList } from "@/components/TransactionList";
 import { BudgetOverview } from "@/components/BudgetOverview";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Wallet, TrendingDown, BarChart3, PiggyBank, Plus, Settings, X } from "lucide-react";
+import {
+  Wallet,
+  TrendingDown,
+  BarChart3,
+  PiggyBank,
+  Plus,
+  Settings,
+  X,
+} from "lucide-react";
 import { useEffect, useState } from "react";
-import axios from "axios";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useNavigate } from "react-router-dom";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import axiosInstance from "@/api/axiosInstance"; // ✅ Use global API client
 
 interface Stats {
   totalBalance: number;
@@ -57,23 +65,29 @@ const Dashboard = () => {
       return;
     }
 
-    const headers = { Authorization: `Bearer ${token}` };
-
+    /** ------------------------------
+     *  FETCH DASHBOARD STATISTICS
+     * ------------------------------ */
     const fetchStats = async () => {
       try {
-        const res = await axios.get("http://localhost:9001/api/dashboard/stats", { headers });
+        const res = await axiosInstance.get("/dashboard/stats");
         setStats(res.data);
       } catch (err: any) {
         console.error("Failed to fetch dashboard stats:", err);
-        toast.error(err?.response?.data?.message || "Unable to load dashboard data.");
+        toast.error(
+          err?.response?.data?.message || "Unable to load dashboard data."
+        );
       } finally {
         setIsLoading(false);
       }
     };
 
+    /** ------------------------------
+     *  FETCH RECENT TRANSACTIONS
+     * ------------------------------ */
     const fetchRecent = async () => {
       try {
-        const res = await axios.get("http://localhost:9001/api/dashboard/recent", { headers });
+        const res = await axiosInstance.get("/dashboard/recent");
 
         const formatted = (res.data || []).map((t: any) => ({
           id: t.id,
@@ -94,17 +108,23 @@ const Dashboard = () => {
         setRecent(formatted);
       } catch (err: any) {
         console.error("Failed to fetch recent transactions:", err);
-        toast.error(err?.response?.data?.message || "Unable to load recent transactions.");
+        toast.error(
+          err?.response?.data?.message ||
+            "Unable to load recent transactions."
+        );
       } finally {
         setRecentLoading(false);
       }
     };
 
+    /** ------------------------------
+     *  CHECK INITIAL SETUP COMPLETENESS
+     * ------------------------------ */
     const checkSetup = async () => {
       try {
         const [cat, pay] = await Promise.all([
-          axios.get("http://localhost:9001/api/budget/all", { headers }),
-          axios.get("http://localhost:9001/api/paymenttype", { headers }),
+          axiosInstance.get("/budget/all"),
+          axiosInstance.get("/paymenttype"),
         ]);
 
         let subcategoryExists = false;
@@ -112,9 +132,8 @@ const Dashboard = () => {
         if (cat.data.length > 0) {
           for (const budget of cat.data) {
             try {
-              const subRes = await axios.get(
-                `http://localhost:9001/api/subcategory?budgetId=${budget.id}`,
-                { headers }
+              const subRes = await axiosInstance.get(
+                `/subcategory?budgetId=${budget.id}`
               );
               if (subRes.data.length > 0) {
                 subcategoryExists = true;
@@ -142,24 +161,31 @@ const Dashboard = () => {
   }, []);
 
   const isSetupIncomplete =
-    setupMissing.categories || setupMissing.subcategories || setupMissing.paymentTypes;
+    setupMissing.categories ||
+    setupMissing.subcategories ||
+    setupMissing.paymentTypes;
+
   const showBanner = isSetupIncomplete && !bannerDismissed;
 
-  // ✅ Helper for trend detection
-  const getTrend = (value?: string, reverse = false): "up" | "down" | "neutral" => {
+  /** ------------------------------
+   *  TREND DETECTION
+   * ------------------------------ */
+  const getTrend = (
+    value?: string,
+    reverse = false
+  ): "up" | "down" | "neutral" => {
     if (!value) return "neutral";
     const isPositive = value.startsWith("+");
     if (reverse) {
-      return isPositive ? "up" : "down"; // reverseColor cards (Savings, Balance)
+      return isPositive ? "up" : "down"; // Green if +
     }
-    return isPositive ? "down" : "up"; // default (Expenses, Avg Spendings)
+    return isPositive ? "down" : "up"; // Red if +
   };
 
   return (
     <div className="min-h-screen bg-background">
       <Navbar />
       <main className="container mx-auto px-4 sm:px-6 lg:px-8 py-8">
-
         {/* 🔧 Setup Banner */}
         {showBanner && (
           <Alert className="mb-6 bg-blue-50 dark:bg-blue-950/20 border-blue-200 dark:border-blue-900 animate-fade-in">
@@ -175,7 +201,6 @@ const Dashboard = () => {
                       variant="outline"
                       size="sm"
                       onClick={() => navigate("/budgets")}
-                      className="border-blue-300 dark:border-blue-800 hover:bg-blue-100 dark:hover:bg-blue-900/30"
                     >
                       Add Categories
                     </Button>
@@ -185,7 +210,6 @@ const Dashboard = () => {
                       variant="outline"
                       size="sm"
                       onClick={() => navigate("/subcategories")}
-                      className="border-blue-300 dark:border-blue-800 hover:bg-blue-100 dark:hover:bg-blue-900/30"
                     >
                       Add Subcategories
                     </Button>
@@ -195,7 +219,6 @@ const Dashboard = () => {
                       variant="outline"
                       size="sm"
                       onClick={() => navigate("/payment-types")}
-                      className="border-blue-300 dark:border-blue-800 hover:bg-blue-100 dark:hover:bg-blue-900/30"
                     >
                       Add Payment Types
                     </Button>
@@ -206,7 +229,7 @@ const Dashboard = () => {
                 variant="ghost"
                 size="icon"
                 onClick={() => setBannerDismissed(true)}
-                className="ml-4 h-6 w-6 shrink-0"
+                className="ml-4 h-6 w-6"
               >
                 <X className="h-4 w-4" />
               </Button>
@@ -236,7 +259,7 @@ const Dashboard = () => {
         </div>
 
         {/* Summary Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 mb-8">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
           {isLoading ? (
             Array.from({ length: 4 }).map((_, i) => (
               <div key={i} className="p-6 rounded-lg border bg-card">
@@ -252,29 +275,32 @@ const Dashboard = () => {
                 value={formatRupees(stats?.totalBalance ?? 0)}
                 change={stats?.balanceChange || "+0%"}
                 icon={Wallet}
-                trend={getTrend(stats?.balanceChange, true)} // ✅ green if +
+                trend={getTrend(stats?.balanceChange, true)}
                 reverseColor={true}
               />
+
               <StatsCard
                 title="Expenses"
                 value={formatRupees(stats?.expenses ?? 0)}
                 change={stats?.expensesChange || "+0%"}
                 icon={TrendingDown}
-                trend={getTrend(stats?.expensesChange)} // ✅ red if +
+                trend={getTrend(stats?.expensesChange)}
               />
+
               <StatsCard
                 title="Avg Daily Spendings"
                 value={formatRupees(stats?.avgDailySpending ?? 0)}
                 change={stats?.spendingsChange || "+0%"}
                 icon={BarChart3}
-                trend={getTrend(stats?.spendingsChange)} // ✅ red if +
+                trend={getTrend(stats?.spendingsChange)}
               />
+
               <StatsCard
                 title="Savings"
                 value={formatRupees(stats?.savings ?? 0)}
                 change={stats?.savingsChange || "+0%"}
                 icon={PiggyBank}
-                trend={getTrend(stats?.savingsChange, true)} // ✅ green if +
+                trend={getTrend(stats?.savingsChange, true)}
                 reverseColor={true}
               />
             </>
@@ -284,7 +310,11 @@ const Dashboard = () => {
         {/* Transactions + Budget Overview */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2">
-            <TransactionList recent={recent} loading={recentLoading} title="Recent Transactions" />
+            <TransactionList
+              recent={recent}
+              loading={recentLoading}
+              title="Recent Transactions"
+            />
           </div>
           <div>
             <BudgetOverview />

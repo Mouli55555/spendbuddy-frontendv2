@@ -12,7 +12,6 @@ import { Pencil, Plus, Trash2, RefreshCcw } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import axios from "axios";
 import { cn } from "@/lib/utils";
 import {
   Dialog,
@@ -33,6 +32,7 @@ import {
   AlertDialogCancel,
   AlertDialogAction,
 } from "@/components/ui/alert-dialog";
+import axiosInstance from "@/api/axiosInstance"; // ✅ Central API client
 
 interface Budget {
   id?: number;
@@ -79,16 +79,9 @@ const Budgets = () => {
   // ✅ Fetch budgets for current month
   const fetchBudgets = async () => {
     try {
-      const token = localStorage.getItem("jwt_token");
-      if (!token) throw new Error("Session expired. Please login again.");
-
       const [allRes, summaryRes] = await Promise.all([
-        axios.get("http://localhost:9001/api/budget/all", {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-        axios.get("http://localhost:9001/api/budget/summary", {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
+        axiosInstance.get("/budget/all"),
+        axiosInstance.get("/budget/summary"),
       ]);
 
       const spentMap = new Map<string, number>();
@@ -111,22 +104,14 @@ const Budgets = () => {
     }
   };
 
-  // ✅ Rollover visibility check with timeout and reset logic
+  // ✅ Check rollover visibility
   const checkRolloverVisibility = async () => {
     try {
-      const token = localStorage.getItem("jwt_token");
-      if (!token) return;
-
-      const userRes = await axios.get("http://localhost:9001/api/user/me", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-
+      const userRes = await axiosInstance.get("/user/me");
       const monthStartDay = userRes.data.monthStartDay || 1;
       const today = new Date().getDate();
 
-      // Skip extra API calls on reset day
       if (today === monthStartDay) {
-        console.log("🟢 Reset day detected — skipping visibility network calls.");
         setShowRollover(true);
         return;
       }
@@ -138,12 +123,10 @@ const Budgets = () => {
       const prevMonth = getPreviousMonth();
 
       const [currentRes, prevRes] = await Promise.allSettled([
-        axios.get(`http://localhost:9001/api/budget/all?month=${currentMonth}`, {
-          headers: { Authorization: `Bearer ${token}` },
+        axiosInstance.get(`/budget/all?month=${currentMonth}`, {
           signal: controller.signal,
         }),
-        axios.get(`http://localhost:9001/api/budget/all?month=${prevMonth}`, {
-          headers: { Authorization: `Bearer ${token}` },
+        axiosInstance.get(`/budget/all?month=${prevMonth}`, {
           signal: controller.signal,
         }),
       ]);
@@ -155,59 +138,43 @@ const Budgets = () => {
       const prevCount =
         prevRes.status === "fulfilled" ? prevRes.value.data.length : 0;
 
-      if (currentCount === 0 && prevCount > 0) {
-        setShowRollover(true);
-      } else {
-        setShowRollover(false);
-      }
+      setShowRollover(currentCount === 0 && prevCount > 0);
     } catch (error: any) {
       console.error("Error checking rollover visibility:", error.message);
       setShowRollover(false);
     }
   };
 
-  // ✅ Init logic with fix for refresh issue
+  // ✅ Init logic
   useEffect(() => {
     const init = async () => {
-      const token = localStorage.getItem("jwt_token");
-      if (!token) return;
-
       try {
-        const userRes = await axios.get("http://localhost:9001/api/user/me", {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-
+        const userRes = await axiosInstance.get("/user/me");
         const monthStartDay = userRes.data.monthStartDay || 1;
         const today = new Date().getDate();
         const currentMonth = getCurrentMonth();
 
-        // 🟢 Check if current-month budgets already exist
-        const currentBudgetsRes = await axios.get(
-          `http://localhost:9001/api/budget/all?month=${currentMonth}`,
-          { headers: { Authorization: `Bearer ${token}` } }
+        const currentBudgetsRes = await axiosInstance.get(
+          `/budget/all?month=${currentMonth}`
         );
+
         const hasCurrentBudgets =
           currentBudgetsRes.data && currentBudgetsRes.data.length > 0;
 
-        // 🧠 Reset day & no budgets yet → show rollover only
         if (today === monthStartDay && !hasCurrentBudgets) {
-          console.log("🟢 Reset day with no budgets — show rollover only.");
           setBudgets([]);
           setShowRollover(true);
           setIsLoading(false);
           return;
         }
 
-        // 🧠 Reset day but budgets already exist → show them normally
         if (today === monthStartDay && hasCurrentBudgets) {
-          console.log("🟢 Reset day but budgets exist — showing them normally.");
           setBudgets(currentBudgetsRes.data);
           setShowRollover(false);
           setIsLoading(false);
           return;
         }
 
-        // Normal behaviour
         await fetchBudgets();
         await checkRolloverVisibility();
       } catch (err) {
@@ -224,19 +191,10 @@ const Budgets = () => {
     const confirmCopy = window.confirm(
       "Do you want to copy last month's budgets into this month?"
     );
-    if (!confirmCopy) {
-      toast.info("Rollover cancelled.");
-      return;
-    }
+    if (!confirmCopy) return toast.info("Rollover cancelled.");
 
     try {
-      const token = localStorage.getItem("jwt_token");
-      if (!token) throw new Error("Session expired. Please login again.");
-
-      await axios.post("http://localhost:9001/api/budget/rollover", {}, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-
+      await axiosInstance.post("/budget/rollover", {});
       toast.success("Budgets rolled over successfully!");
       setShowRollover(false);
       fetchBudgets();
@@ -253,24 +211,17 @@ const Budgets = () => {
       return;
     }
 
+    const payload = {
+      category: newCategory.trim(),
+      budgetAmount: parseFloat(newBudget),
+    };
+
     try {
-      const token = localStorage.getItem("jwt_token");
-      if (!token) throw new Error("Session expired. Please login again.");
-
-      const payload = {
-        category: newCategory.trim(),
-        budgetAmount: parseFloat(newBudget),
-      };
-
       if (editMode && editingId) {
-        await axios.put(`http://localhost:9001/api/budget/${editingId}`, payload, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        await axiosInstance.put(`/budget/${editingId}`, payload);
         toast.success("Budget updated!");
       } else {
-        await axios.post("http://localhost:9001/api/budget", payload, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        await axiosInstance.post("/budget", payload);
         toast.success("Budget added!");
       }
 
@@ -288,13 +239,7 @@ const Budgets = () => {
 
   const handleDeleteBudget = async (id: number) => {
     try {
-      const token = localStorage.getItem("jwt_token");
-      if (!token) throw new Error("Session expired. Please login again.");
-
-      await axios.delete(`http://localhost:9001/api/budget/${id}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-
+      await axiosInstance.delete(`/budget/${id}`);
       toast.success("Budget deleted!");
       fetchBudgets();
     } catch (error: any) {

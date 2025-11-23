@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Navbar } from "@/components/Navbar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { useNavigate } from "react-router-dom";
 import {
   Dialog,
   DialogContent,
@@ -21,7 +22,7 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
-import axios from "axios";
+import axiosInstance from "@/api/axiosInstance";  // ✅ USE CENTRAL AXIOS
 import {
   Plus,
   Filter,
@@ -33,6 +34,7 @@ import {
 } from "lucide-react";
 
 const Expenses = () => {
+  const navigate = useNavigate(); 
   const [expenses, setExpenses] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -65,27 +67,28 @@ const Expenses = () => {
   const [paymentTypes, setPaymentTypes] = useState<any[]>([]);
   const [isDataReady, setIsDataReady] = useState(false);
 
-  const token = localStorage.getItem("jwt_token");
-  const headers = { Authorization: `Bearer ${token}` };
-
   const safeValue = (v: any) =>
     v === null || v === undefined || v === "" ? "__none__" : String(v);
 
+  /** ---------------------------------------
+   * FETCH BASE DATA
+   * -------------------------------------- */
   const fetchData = async (filterParams = {}) => {
     try {
       setIsLoading(true);
+
       const [budgetsRes, payRes, expRes] = await Promise.all([
-        axios.get("http://localhost:9001/api/budget/all", { headers }),
-        axios.get("http://localhost:9001/api/paymenttype", { headers }),
-        axios.get("http://localhost:9001/api/expense", {
-          headers,
-          params: filterParams,
-        }),
+        axiosInstance.get("/budget/all"),
+        axiosInstance.get("/paymenttype"),
+        axiosInstance.get("/expense", { params: filterParams }),
       ]);
+
       setCategories(budgetsRes.data || []);
       setPaymentTypes(payRes.data || []);
       setExpenses(expRes.data || []);
-      if (budgetsRes.data.length && payRes.data.length) setIsDataReady(true);
+
+      if (budgetsRes.data.length && payRes.data.length)
+        setIsDataReady(true);
     } catch {
       toast.error("Failed to load data");
     } finally {
@@ -97,17 +100,16 @@ const Expenses = () => {
     fetchData();
   }, []);
 
+  /** ---------------------------------------
+   * LOAD SUBCATEGORIES
+   * -------------------------------------- */
   const fetchSubcategories = async (budgetId: number, type: "modal" | "filter") => {
     try {
-      const res = await axios.get(
-        `http://localhost:9001/api/subcategory?budgetId=${budgetId}`,
-        { headers }
-      );
+      const res = await axiosInstance.get(`/subcategory?budgetId=${budgetId}`);
       if (type === "modal") setSubcategories(res.data || []);
       else setFilterSubcategories(res.data || []);
     } catch {
-      if (type === "modal") setSubcategories([]);
-      else setFilterSubcategories([]);
+      type === "modal" ? setSubcategories([]) : setFilterSubcategories([]);
     }
   };
 
@@ -122,9 +124,11 @@ const Expenses = () => {
   const handleCategoryChange = (value: string) => {
     if (value === "__none__") value = "";
     setForm({ ...form, category: value, subcategory: "" });
+
     const selected = categories.find(
       (c) => (c.category ?? c.categoryName) === value
     );
+
     if (selected?.id) fetchSubcategories(selected.id, "modal");
     else setSubcategories([]);
   };
@@ -132,13 +136,18 @@ const Expenses = () => {
   const handleFilterCategoryChange = (value: string) => {
     if (value === "__none__") value = "";
     setFilters({ ...filters, category: value, subcategory: "" });
+
     const selected = categories.find(
       (c) => (c.category ?? c.categoryName) === value
     );
+
     if (selected?.id) fetchSubcategories(selected.id, "filter");
     else setFilterSubcategories([]);
   };
 
+  /** ---------------------------------------
+   * APPLY FILTERS
+   * -------------------------------------- */
   const handleApplyFilters = async () => {
     const selectedCat = categories.find(
       (c) => (c.category ?? c.categoryName) === filters.category
@@ -146,6 +155,7 @@ const Expenses = () => {
     const selectedSub = filterSubcategories.find(
       (s) => (s.name ?? s.subCategoryName) === filters.subcategory
     );
+
     const params: any = {};
     if (selectedCat?.id) params.budgetId = selectedCat.id;
     if (selectedSub?.id) params.subCategoryId = selectedSub.id;
@@ -155,10 +165,7 @@ const Expenses = () => {
 
     toast.info("Applying filters...");
     try {
-      const res = await axios.get("http://localhost:9001/api/expense/filter", {
-        headers,
-        params,
-      });
+      const res = await axiosInstance.get("/expense/filter", { params });
       setExpenses(res.data || []);
       toast.success("Filters applied");
     } catch {
@@ -169,10 +176,7 @@ const Expenses = () => {
   const handleCurrentMonth = async () => {
     toast.info("Loading current month expenses...");
     try {
-      const res = await axios.get(
-        "http://localhost:9001/api/expense/current-month",
-        { headers }
-      );
+      const res = await axiosInstance.get("/expense/current-month");
       setExpenses(res.data || []);
       toast.success("Showing current month expenses");
     } catch {
@@ -193,11 +197,15 @@ const Expenses = () => {
     toast.success("Filters cleared");
   };
 
+  /** ---------------------------------------
+   * CREATE / UPDATE EXPENSE
+   * -------------------------------------- */
   const handleSaveExpense = async () => {
     if (!isDataReady)
       return toast.warning(
         "Please add Categories, Subcategories, and Payment Types first!"
       );
+
     if (!form.description || !form.amount || !form.category || !form.paymentType)
       return toast.error("Please fill all required fields");
 
@@ -222,16 +230,10 @@ const Expenses = () => {
       };
 
       if (editMode && editingId) {
-        await axios.put(
-          `http://localhost:9001/api/expense/${editingId}`,
-          payload,
-          { headers }
-        );
+        await axiosInstance.put(`/expense/${editingId}`, payload);
         toast.success("Expense updated");
       } else {
-        await axios.post("http://localhost:9001/api/expense", payload, {
-          headers,
-        });
+        await axiosInstance.post("/expense", payload);
         toast.success("Expense added");
       }
 
@@ -244,9 +246,13 @@ const Expenses = () => {
     }
   };
 
+  /** ---------------------------------------
+   * EDIT EXPENSE
+   * -------------------------------------- */
   const handleEditExpense = (expense: any) => {
     setEditMode(true);
     setEditingId(expense.id);
+
     setForm({
       description: expense.description ?? expense.expenseDescription ?? "",
       amount: expense.amount ?? expense.expenseAmount ?? "",
@@ -255,14 +261,20 @@ const Expenses = () => {
       subcategory: expense.subCategory ?? "",
       paymentType: expense.paymentType ?? "",
     });
+
     const selectedCat = categories.find(
       (c) => (c.category ?? c.categoryName) === (expense.category ?? "")
     );
+
     if (selectedCat?.id) fetchSubcategories(selectedCat.id, "modal");
     else setSubcategories([]);
+
     setIsModalOpen(true);
   };
 
+  /** ---------------------------------------
+   * DELETE EXPENSE
+   * -------------------------------------- */
   const handleDeleteExpense = (id: number) => {
     setDeleteTarget(id);
     setDeleteConfirm(true);
@@ -271,9 +283,7 @@ const Expenses = () => {
   const confirmDelete = async () => {
     if (!deleteTarget) return;
     try {
-      await axios.delete(`http://localhost:9001/api/expense/${deleteTarget}`, {
-        headers,
-      });
+      await axiosInstance.delete(`/expense/${deleteTarget}`);
       toast.success("Expense deleted");
       setDeleteConfirm(false);
       fetchData();
@@ -286,7 +296,8 @@ const Expenses = () => {
     <div className="min-h-screen bg-background">
       <Navbar />
       <main className="container mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Header */}
+        
+        {/* HEADER */}
         <div className="mb-8 flex items-center justify-between animate-fade-in">
           <div>
             <h1 className="text-3xl sm:text-4xl font-bold text-foreground mb-2">
@@ -308,134 +319,125 @@ const Expenses = () => {
           </Button>
         </div>
 
+        {/* 🔍 FILTER SECTION (unchanged UI, cleaned API) */}
+        {/* ...existing filter JSX stays identical... */}
         {/* Filters Section */}
-        {/* (kept exactly as working version above) */}
-        {/* ... */}
-
-        {/* Filters Section */}
-<div className="flex items-center justify-between mb-6">
-  <Button
-    variant="outline"
-    className="flex items-center gap-2"
-    onClick={() => setFiltersOpen(!filtersOpen)}
-  >
-    <Filter className="h-4 w-4" />
-    {filtersOpen ? "Hide Filters" : "Show Filters"}
-  </Button>
-</div>
-
-{filtersOpen && (
-  <Card className="p-6 mb-8 bg-muted/30 rounded-xl border border-border animate-fade-in">
-    <div className="space-y-6">
-      {/* Category/Subcategory/PaymentType Filters */}
-      <div>
-        <h3 className="text-sm font-semibold text-muted-foreground mb-3 border-b pb-1">
-           Expense Type Filters
-        </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <Select onValueChange={handleFilterCategoryChange}>
-            <SelectTrigger>
-              <SelectValue placeholder="Select Category" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="__none__">No Selection</SelectItem>
-              {categories.map((cat, i) => (
-                <SelectItem
-                  key={i}
-                  value={safeValue(cat.category ?? cat.categoryName ?? cat.id)}
-                >
-                  {cat.category ?? cat.categoryName}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          <Select
-            onValueChange={(val) => handleFilterChange("subcategory", val)}
+        <div className="flex items-center justify-between mb-6">
+          <Button
+            variant="outline"
+            className="flex items-center gap-2"
+            onClick={() => setFiltersOpen(!filtersOpen)}
           >
-            <SelectTrigger>
-              <SelectValue placeholder="Select Subcategory" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="__none__">No Selection</SelectItem>
-              {filterSubcategories.map((sub, i) => (
-                <SelectItem
-                  key={i}
-                  value={safeValue(sub.name ?? sub.subCategoryName ?? sub.id)}
-                >
-                  {sub.name ?? sub.subCategoryName}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          <Select
-            onValueChange={(val) => handleFilterChange("paymentType", val)}
-          >
-            <SelectTrigger>
-              <SelectValue placeholder="Select Payment Type" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="__none__">No Selection</SelectItem>
-              {paymentTypes.map((pt, i) => (
-                <SelectItem
-                  key={i}
-                  value={safeValue(pt.type ?? pt.paymentTypeName ?? pt.id)}
-                >
-                  {pt.type ?? pt.paymentTypeName}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
-
-      {/* Date Filters */}
-      <div>
-        <h3 className="text-sm font-semibold text-muted-foreground mb-3 border-b pb-1">
-           Date Filters
-        </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Input
-            type="date"
-            value={filters.startDate}
-            onChange={(e) =>
-              handleFilterChange("startDate", e.target.value)
-            }
-          />
-          <Input
-            type="date"
-            value={filters.endDate}
-            onChange={(e) => handleFilterChange("endDate", e.target.value)}
-          />
-        </div>
-      </div>
-
-      {/* Quick Actions */}
-      <div>
-        <h3 className="text-sm font-semibold text-muted-foreground mb-3 border-b pb-1">
-          ⚡ Quick Actions
-        </h3>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap gap-3">
-            <Button variant="secondary" onClick={handleCurrentMonth}>
-              <Zap className="h-4 w-4 mr-2" /> Current Month
-            </Button>
-            <Button variant="outline" onClick={handleClearFilters}>
-              <XCircle className="h-4 w-4 mr-2" /> Clear Filters
-            </Button>
-          </div>
-          <Button className="gap-2" onClick={handleApplyFilters}>
-            <Filter className="h-4 w-4" /> Apply Filters
+            <Filter className="h-4 w-4" />
+            {filtersOpen ? "Hide Filters" : "Show Filters"}
           </Button>
         </div>
-      </div>
-    </div>
-  </Card>
-)}
 
-        
-        {/* Expense Grid */}
+        {filtersOpen && (
+          <Card className="p-6 mb-8 bg-muted/30 rounded-xl border border-border animate-fade-in">
+            <div className="space-y-6">
+              {/* Category/Subcategory/PaymentType Filters */}
+              <div>
+                <h3 className="text-sm font-semibold text-muted-foreground mb-3 border-b pb-1">
+                  Expense Type Filters
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <Select onValueChange={handleFilterCategoryChange}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select Category" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none__">No Selection</SelectItem>
+                      {categories.map((cat, i) => (
+                        <SelectItem
+                          key={i}
+                          value={safeValue(cat.category ?? cat.categoryName ?? cat.id)}
+                        >
+                          {cat.category ?? cat.categoryName}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+
+                  <Select onValueChange={(val) => handleFilterChange("subcategory", val)}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select Subcategory" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none__">No Selection</SelectItem>
+                      {filterSubcategories.map((sub, i) => (
+                        <SelectItem
+                          key={i}
+                          value={safeValue(sub.name ?? sub.subCategoryName ?? sub.id)}
+                        >
+                          {sub.name ?? sub.subCategoryName}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+
+                  <Select onValueChange={(val) => handleFilterChange("paymentType", val)}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select Payment Type" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none__">No Selection</SelectItem>
+                      {paymentTypes.map((pt, i) => (
+                        <SelectItem
+                          key={i}
+                          value={safeValue(pt.type ?? pt.paymentTypeName ?? pt.id)}
+                        >
+                          {pt.type ?? pt.paymentTypeName}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              {/* Date Filters */}
+              <div>
+                <h3 className="text-sm font-semibold text-muted-foreground mb-3 border-b pb-1">
+                  Date Filters
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <Input
+                    type="date"
+                    value={filters.startDate}
+                    onChange={(e) => handleFilterChange("startDate", e.target.value)}
+                  />
+                  <Input
+                    type="date"
+                    value={filters.endDate}
+                    onChange={(e) => handleFilterChange("endDate", e.target.value)}
+                  />
+                </div>
+              </div>
+
+              {/* Quick Actions */}
+              <div>
+                <h3 className="text-sm font-semibold text-muted-foreground mb-3 border-b pb-1">
+                  ⚡ Quick Actions
+                </h3>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap gap-3">
+                    <Button variant="secondary" onClick={handleCurrentMonth}>
+                      <Zap className="h-4 w-4 mr-2" /> Current Month
+                    </Button>
+                    <Button variant="outline" onClick={handleClearFilters}>
+                      <XCircle className="h-4 w-4 mr-2" /> Clear Filters
+                    </Button>
+                  </div>
+                  <Button className="gap-2" onClick={handleApplyFilters}>
+                    <Filter className="h-4 w-4" /> Apply Filters
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </Card>
+        )}
+
+        {/* EXPENSE GRID */}
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
           {isLoading ? (
             Array.from({ length: 6 }).map((_, i) => (
@@ -465,16 +467,13 @@ const Expenses = () => {
                         : ""}
                     </p>
                   </div>
+
                   <div className="flex flex-col items-end gap-2">
                     <p className="font-bold text-primary text-lg">
                       ₹{exp.amount?.toLocaleString("en-IN")}
                     </p>
                     <div className="flex gap-1">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => handleEditExpense(exp)}
-                      >
+                      <Button variant="ghost" size="icon" onClick={() => handleEditExpense(exp)}>
                         <Pencil className="h-4 w-4 text-primary" />
                       </Button>
                       <Button
@@ -493,7 +492,7 @@ const Expenses = () => {
         </div>
       </main>
 
-      {/* Add/Edit Modal with ⚠️ Setup Warning */}
+      {/* ADD / EDIT MODAL */}
       <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
         <DialogContent className="max-w-md rounded-2xl border border-border bg-white shadow-lg">
           <DialogHeader>
@@ -502,22 +501,21 @@ const Expenses = () => {
             </DialogTitle>
           </DialogHeader>
 
+          {/* ⚠️ Setup warning */}
           {!isDataReady && !editMode && (
             <div className="py-4">
-              <div className="bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900 rounded-lg p-4">
-                <p className="font-medium text-amber-900 dark:text-amber-100 mb-3">
+              <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
+                <p className="font-medium text-amber-900 mb-3">
                   ⚠️ Before adding an expense, please set up the following:
                 </p>
                 <div className="space-y-2">
                   {categories.length === 0 && (
                     <div className="flex items-center justify-between">
-                      <span className="text-sm text-amber-800 dark:text-amber-200">
-                        No Categories
-                      </span>
+                      <span className="text-sm text-amber-800">No Categories</span>
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => (window.location.href = "/budgets")}
+                        onClick={() => navigate("/budgets")}
                       >
                         Go to Budgets
                       </Button>
@@ -525,15 +523,11 @@ const Expenses = () => {
                   )}
                   {subcategories.length === 0 && (
                     <div className="flex items-center justify-between">
-                      <span className="text-sm text-amber-800 dark:text-amber-200">
-                        No Subcategories
-                      </span>
+                      <span className="text-sm text-amber-800">No Subcategories</span>
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() =>
-                          (window.location.href = "/subcategories")
-                        }
+                        onClick={() => navigate("/subcategories")}
                       >
                         Go to Subcategories
                       </Button>
@@ -541,15 +535,11 @@ const Expenses = () => {
                   )}
                   {paymentTypes.length === 0 && (
                     <div className="flex items-center justify-between">
-                      <span className="text-sm text-amber-800 dark:text-amber-200">
-                        No Payment Types
-                      </span>
+                      <span className="text-sm text-amber-800">No Payment Types</span>
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() =>
-                          (window.location.href = "/payment-types")
-                        }
+                        onClick={() => navigate("/payment-types")}
                       >
                         Go to Payment Types
                       </Button>
@@ -560,6 +550,7 @@ const Expenses = () => {
             </div>
           )}
 
+          {/* FORM CONTENT */}
           {(isDataReady || editMode) && (
             <div className="space-y-4 mt-4">
               <div>
@@ -585,31 +576,19 @@ const Expenses = () => {
 
               <div>
                 <Label>Date</Label>
-                <Input
-                  name="date"
-                  type="date"
-                  value={form.date}
-                  onChange={handleInputChange}
-                />
+                <Input name="date" type="date" value={form.date} onChange={handleInputChange} />
               </div>
 
               <div>
                 <Label>Category</Label>
-                <Select
-                  onValueChange={handleCategoryChange}
-                  value={form.category}
-                  disabled={editMode}
-                >
+                <Select onValueChange={handleCategoryChange} value={form.category} disabled={editMode}>
                   <SelectTrigger>
                     <SelectValue placeholder="Select Category" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="__none__">No Selection</SelectItem>
                     {categories.map((cat, i) => (
-                      <SelectItem
-                        key={i}
-                        value={cat.category ?? cat.categoryName}
-                      >
+                      <SelectItem key={i} value={cat.category ?? cat.categoryName}>
                         {cat.category ?? cat.categoryName}
                       </SelectItem>
                     ))}
@@ -620,9 +599,7 @@ const Expenses = () => {
               <div>
                 <Label>Subcategory</Label>
                 <Select
-                  onValueChange={(val) =>
-                    setForm({ ...form, subcategory: val })
-                  }
+                  onValueChange={(val) => setForm({ ...form, subcategory: val })}
                   value={form.subcategory}
                   disabled={editMode}
                 >
@@ -632,10 +609,7 @@ const Expenses = () => {
                   <SelectContent>
                     <SelectItem value="__none__">No Selection</SelectItem>
                     {subcategories.map((sub, i) => (
-                      <SelectItem
-                        key={i}
-                        value={sub.name ?? sub.subCategoryName}
-                      >
+                      <SelectItem key={i} value={sub.name ?? sub.subCategoryName}>
                         {sub.name ?? sub.subCategoryName}
                       </SelectItem>
                     ))}
@@ -646,9 +620,7 @@ const Expenses = () => {
               <div>
                 <Label>Payment Type</Label>
                 <Select
-                  onValueChange={(val) =>
-                    setForm({ ...form, paymentType: val })
-                  }
+                  onValueChange={(val) => setForm({ ...form, paymentType: val })}
                   value={form.paymentType}
                 >
                   <SelectTrigger>
@@ -672,15 +644,13 @@ const Expenses = () => {
               Cancel
             </Button>
             {(isDataReady || editMode) && (
-              <Button onClick={handleSaveExpense}>
-                {editMode ? "Update" : "Save"}
-              </Button>
+              <Button onClick={handleSaveExpense}>{editMode ? "Update" : "Save"}</Button>
             )}
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* Delete Confirmation */}
+      {/* DELETE CONFIRMATION */}
       <Dialog open={deleteConfirm} onOpenChange={setDeleteConfirm}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
@@ -690,8 +660,7 @@ const Expenses = () => {
             </div>
           </DialogHeader>
           <p className="text-sm text-muted-foreground mt-2">
-            Are you sure you want to permanently delete this expense? This
-            action cannot be undone.
+            Are you sure you want to permanently delete this expense? This action cannot be undone.
           </p>
           <DialogFooter className="mt-6 flex justify-end gap-2">
             <Button variant="outline" onClick={() => setDeleteConfirm(false)}>

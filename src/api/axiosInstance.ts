@@ -1,8 +1,7 @@
 // src/api/axiosInstance.ts
 import axios from "axios";
 
-// Backend base URL (your backend runs on localhost:9001)
-const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:9001/api";
+const API_BASE = `${import.meta.env.VITE_API_URL}/api`;
 
 const axiosInstance = axios.create({
   baseURL: API_BASE,
@@ -11,34 +10,40 @@ const axiosInstance = axios.create({
   },
 });
 
-// Attach token automatically to outgoing requests (if present)
+/* ---------------------------------------------------
+ * REQUEST INTERCEPTOR — Attach JWT
+ * -------------------------------------------------- */
 axiosInstance.interceptors.request.use(
   (config) => {
-    try {
-      const token = localStorage.getItem("jwt_token");
-      if (token && config.headers) {
-        config.headers.Authorization = `Bearer ${token}`;
-      }
-    } catch (e) {
-      // ignore
+    const token = localStorage.getItem("jwt_token");
+
+    if (token) {
+      (config.headers as any).Authorization = `Bearer ${token}`;
     }
+
     return config;
   },
   (error) => Promise.reject(error)
 );
 
-// Simple response interceptor that logs 401s (does NOT auto-redirect)
+/* ---------------------------------------------------
+ * RESPONSE INTERCEPTOR — auto logout on 401
+ * -------------------------------------------------- */
 axiosInstance.interceptors.response.use(
-  (resp) => resp,
+  (response) => response,
   (error) => {
     const status = error?.response?.status;
+
     if (status === 401) {
-      // If you want to clear session on 401, do it here.
-      // For now we only log so the existing app behaviour is preserved.
-      // localStorage.removeItem("jwt_token");
-      // localStorage.removeItem("user");
-      console.warn("[axiosInstance] 401 response detected");
+      console.warn("[axiosInstance] 401 — Token expired or invalid");
+
+      localStorage.removeItem("jwt_token");
+      localStorage.removeItem("user");
+
+      // Use replace() → avoids full reload & avoids adding to history
+      window.location.replace("/login");
     }
+
     return Promise.reject(error);
   }
 );

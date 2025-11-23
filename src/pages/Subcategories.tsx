@@ -2,14 +2,26 @@ import { useEffect, useState } from "react";
 import { Navbar } from "@/components/Navbar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
-import axios from "axios";
+import axiosInstance from "@/api/axiosInstance"; // ✅ central API
 import { Plus } from "lucide-react";
-import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem,
+} from "@/components/ui/select";
 
 interface BudgetCategory {
   id: number;
@@ -31,41 +43,32 @@ const Subcategories = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [newName, setNewName] = useState("");
 
-  // ✅ Fetch budgets (categories)
+  /** ------------------------------
+   *   FETCH ALL CATEGORIES
+   * ------------------------------ */
   const fetchBudgets = async () => {
     try {
-      const token = localStorage.getItem("jwt_token");
-      if (!token) throw new Error("Session expired. Please login again.");
-
-      const res = await axios.get("http://localhost:9001/api/budget/all", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await axiosInstance.get("/budget/all");
       setBudgets(res.data || []);
-    } catch (error: any) {
+    } catch (error) {
       console.error("Error fetching budgets:", error);
       toast.error("Failed to load categories.");
     }
   };
 
-  // ✅ Fetch subcategories for selected budget
+  /** ------------------------------
+   *   FETCH SUBCATEGORIES BY BUDGET
+   * ------------------------------ */
   const fetchSubcategories = async (budgetId: number) => {
     if (!budgetId) return;
+
     setIsLoading(true);
-
     try {
-      const token = localStorage.getItem("jwt_token");
-      if (!token) throw new Error("Session expired. Please login again.");
-
-      const res = await axios.get(`http://localhost:9001/api/subcategory?budgetId=${budgetId}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-
+      const res = await axiosInstance.get(`/subcategory?budgetId=${budgetId}`);
       setSubcategories(res.data || []);
     } catch (error: any) {
-      console.error("Error fetching subcategories:", error);
-
       if (error.response?.status === 404) {
-        setSubcategories([]); // Gracefully handle no results
+        setSubcategories([]);
       } else {
         toast.error("Failed to load subcategories.");
       }
@@ -74,7 +77,9 @@ const Subcategories = () => {
     }
   };
 
-  // ✅ Add Subcategory
+  /** ------------------------------
+   *   ADD SUBCATEGORY
+   * ------------------------------ */
   const handleAddSubcategory = async () => {
     if (!newName || !selectedBudgetId) {
       toast.error("Please enter a name and select a category.");
@@ -82,34 +87,31 @@ const Subcategories = () => {
     }
 
     try {
-      const token = localStorage.getItem("jwt_token");
-      const headers = { Authorization: `Bearer ${token}` };
-
       const payload = {
-        name: newName,
+        name: newName.trim(),
         budgetId: selectedBudgetId,
       };
 
-      await axios.post("http://localhost:9001/api/subcategory", payload, { headers });
+      await axiosInstance.post("/subcategory", payload);
       toast.success("Subcategory added successfully!");
 
       setNewName("");
       setIsModalOpen(false);
       fetchSubcategories(selectedBudgetId);
-    } catch (error: any) {
-      console.error("Error adding subcategory:", error);
+    } catch (error) {
       toast.error("Failed to add subcategory.");
     }
   };
 
+  /** ------------------------------
+   *   INITIAL LOAD
+   * ------------------------------ */
   useEffect(() => {
     fetchBudgets();
   }, []);
 
   useEffect(() => {
-    if (selectedBudgetId !== null) {
-      fetchSubcategories(selectedBudgetId);
-    }
+    if (selectedBudgetId !== null) fetchSubcategories(selectedBudgetId);
   }, [selectedBudgetId]);
 
   return (
@@ -184,7 +186,9 @@ const Subcategories = () => {
                   className="p-6 hover:shadow-md transition-shadow animate-fade-in"
                   style={{ animationDelay: `${index * 60}ms` }}
                 >
-                  <h2 className="text-lg font-semibold text-foreground">{sub.name}</h2>
+                  <h2 className="text-lg font-semibold text-foreground">
+                    {sub.name}
+                  </h2>
                   <p className="text-sm text-muted-foreground mt-1">
                     Category:{" "}
                     <span className="font-medium">
